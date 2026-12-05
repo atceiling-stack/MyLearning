@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LexiRead | B1-C2 進階情境式單字學習平台</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- SheetJS (xlsx) CDN 用於 Excel 匯入與匯出 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f0fdf9',
+              100: '#ccfbef',
+              500: '#10b981', // 清新薄荷綠主色
+              600: '#059669',
+              700: '#047857',
+            },
+            cream: '#faf9f6',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #faf9f6;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 3D 閃卡翻轉動畫 */
+    .perspective-1000 {
+      perspective: 1000px;
+    }
+    .transform-style-3d {
+      transform-style: preserve-3d;
+      transition: transform 0.55s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .rotate-y-180 {
+      transform: rotateY(180deg);
+    }
+    .backface-hidden {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+
+    /* Readle 風格文章互動單字底線與標記 */
+    .vocab-highlight {
+      cursor: pointer;
+      border-bottom-width: 2.5px;
+      border-bottom-style: dashed;
+      padding: 0 2px;
+      border-radius: 4px;
+      transition: all 0.2s ease;
+      font-weight: 600;
+    }
+    .vocab-highlight:hover {
+      filter: brightness(0.95);
+      transform: translateY(-1px);
+    }
+    .vocab-B1 {
+      border-bottom-color: #0ea5e9;
+      background-color: rgba(14, 165, 233, 0.12);
+      color: #075985;
+    }
+    .vocab-B2 {
+      border-bottom-color: #10b981;
+      background-color: rgba(16, 185, 129, 0.12);
+      color: #065f46;
+    }
+    .vocab-C1 {
+      border-bottom-color: #f59e0b;
+      background-color: rgba(245, 158, 11, 0.14);
+      color: #92400e;
+    }
+    .vocab-C2 {
+      border-bottom-color: #8b5cf6;
+      background-color: rgba(139, 92, 246, 0.13);
+      color: #5b21b6;
+    }
+
+    /* 整段朗讀句子高亮 */
+    .sentence-span {
+      transition: background-color 0.25s ease, color 0.25s ease;
+      border-radius: 6px;
+      padding: 2px 4px;
+    }
+    .sentence-active {
+      background-color: #fef08a;
+      color: #1e293b;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Toast 訊息通知容器 -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 頂部導覽列與學習儀表板 -->
+  <header class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand Logo -->
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
+            <i data-lucide="book-open-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg font-extrabold tracking-tight text-slate-800">LexiRead</h1>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">B1–C2</span>
+            </div>
+            <p class="text-xs text-slate-500 hidden sm:block">進階情境閱讀 × Excel 單字記憶系統</p>
+          </div>
+        </div>
+
+        <!-- 語音設定與 Excel 管理按鈕 -->
+        <div class="flex items-center gap-2">
+          <!-- 發音口音與語速控制 -->
+          <div class="hidden md:flex items-center bg-slate-100 rounded-xl p-1 text-xs font-medium text-slate-600">
+            <button onclick="toggleAccent()" id="accent-btn" class="px-2.5 py-1.5 rounded-lg bg-white text-slate-800 shadow-sm hover:bg-slate-50 transition flex items-center gap-1" title="切換美式/英式發音">
+              <i data-lucide="volume-2" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span id="accent-label">US 美式</span>
+            </button>
+            <button onclick="toggleSpeed()" id="speed-btn" class="px-2.5 py-1.5 rounded-lg hover:text-slate-900 transition" title="切換語速">
+              1.0x
+            </button>
+          </div>
+
+          <button onclick="openExcelModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-400"></i>
+            <span>Excel 單字庫管理</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 學習儀表板摘要條 -->
+      <div class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-3 gap-3 sm:gap-6 items-center">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <i data-lucide="layers" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="text-[11px] text-slate-400 font-medium">總單字庫</div>
+            <div class="text-sm sm:text-base font-bold text-slate-800"><span id="stat-total">0</span> <span class="text-xs font-normal text-slate-500">字</span></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="award" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="text-[11px] text-slate-400 font-medium">已熟練比例</div>
+            <div class="text-sm sm:text-base font-bold text-emerald-600"><span id="stat-mastered-pct">0%</span> <span class="text-xs font-normal text-slate-400">(<span id="stat-mastered-count">0</span>)</span></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center text-[11px] mb-1">
+            <span class="text-slate-500 font-medium">今日學習目標</span>
+            <span class="font-bold text-amber-600"><span id="stat-today">0</span> / 10 次</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div id="stat-today-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主導覽分頁 (Tabs) -->
+    <nav class="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
+      <button onclick="switchTab('story')" id="tab-story" class="nav-tab active flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 border-emerald-500 text-emerald-700 whitespace-nowrap transition">
+        <i data-lucide="book-open" class="w-4 h-4"></i>
+        <span>情境短文閱讀</span>
+      </button>
+      <button onclick="switchTab('flashcards')" id="tab-flashcards" class="nav-tab flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+        <i data-lucide="copy" class="w-4 h-4"></i>
+        <span>單字閃卡 (SRS)</span>
+      </button>
+      <button onclick="switchTab('list')" id="tab-list" class="nav-tab flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+        <i data-lucide="list" class="w-4 h-4"></i>
+        <span>單字總表</span>
+      </button>
+      <button onclick="switchTab('quiz')" id="tab-quiz" class="nav-tab flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+        <i data-lucide="brain-circuit" class="w-4 h-4"></i>
+        <span>互動式測驗</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- 主要內容區 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- ==================== 分頁 1：Readle 風格情境短文閱讀 ==================== -->
+    <section id="view-story" class="space-y-6">
+      <!-- 文章選擇器與等級篩選 -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/70">
+        <div>
+          <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            選擇分級情境短文
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">點擊文中標記單字可即時查詢發音與釋義，或根據你的 Excel 單字自動生成專屬短文</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="story-selector" onchange="selectStory(this.value)" class="bg-slate-50 border border-slate-200 text-slate-800 text-sm font-semibold rounded-xl px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <!-- 由 JS 動態填入 -->
+          </select>
+          <button onclick="generateCustomStoryFromVocab()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs sm:text-sm font-bold transition border border-emerald-200/70" title="使用目前單字庫中的單字自動串接成一篇情境短文">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>由我的單字庫生成短文</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 文章閱讀卡片 -->
+      <article class="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <!-- 文章標頭 -->
+        <div class="bg-gradient-to-r from-slate-50 to-emerald-50/40 px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 mb-1.5">
+              <span id="story-level-badge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-100 text-sky-700">B1</span>
+              <span id="story-category-badge" class="text-xs font-semibold text-slate-500 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">職場溝通</span>
+              <span class="text-xs text-slate-400">• 點擊單字可發音查義</span>
+            </div>
+            <h3 id="story-title" class="text-xl sm:text-2xl font-extrabold text-slate-800 leading-snug">Loading...</h3>
+          </div>
+
+          <!-- 整段朗讀與顯示翻譯控制鈕 -->
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="toggleStoryTranslation()" id="btn-toggle-zh" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold shadow-sm transition">
+              <i data-lucide="languages" class="w-4 h-4 text-sky-600"></i>
+              <span>顯示中文對照</span>
+            </button>
+            <button onclick="toggleReadAloudStory()" id="btn-read-story" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm shadow-emerald-600/20 transition">
+              <i data-lucide="play" id="read-story-icon" class="w-4 h-4"></i>
+              <span id="read-story-text">整篇朗讀</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 圖例說明列 -->
+        <div class="px-6 py-2.5 bg-slate-50/70 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="font-medium">單字等級圖例：</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span> B1 中級</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> B2 中高級</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> C1 高級</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span> C2 精通</span>
+          </div>
+          <div class="flex items-center gap-2 md:hidden">
+            <button onclick="toggleAccent()" class="px-2 py-1 rounded bg-white border border-slate-200 font-semibold text-slate-700" id="mobile-accent-label">US</button>
+            <button onclick="toggleSpeed()" class="px-2 py-1 rounded bg-white border border-slate-200 font-semibold text-slate-700" id="mobile-speed-label">1.0x</button>
+          </div>
+        </div>
+
+        <!-- 文章內文區 -->
+        <div class="p-6 sm:p-8 space-y-6">
+          <div id="story-content" class="text-lg sm:text-[19px] leading-[1.95] text-slate-800 font-normal space-y-4">
+            <!-- 動態渲染帶高亮單字的英文段落 -->
+          </div>
+
+          <!-- 中文翻譯對照區 (預設隱藏) -->
+          <div id="story-translation-box" class="hidden pt-5 border-t border-dashed border-slate-200">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">中文情境翻譯</div>
+            <p id="story-translation" class="text-sm sm:text-base leading-relaxed text-slate-600 bg-slate-50 p-4 rounded-2xl"></p>
+          </div>
+        </div>
+
+        <!-- 本篇出現的重點單字一覽 -->
+        <div class="bg-slate-50/80 px-6 py-5 border-t border-slate-100">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i>
+            本篇出現的目標單字 (點擊卡片可發音)
+          </h4>
+          <div id="story-vocab-chips" class="flex flex-wrap gap-2">
+            <!-- 動態產生單字膠囊按鈕 -->
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ==================== 分頁 2：單字閃卡 (SRS Flashcards) ==================== -->
+    <section id="view-flashcards" class="hidden space-y-6">
+      <!-- 篩選與設定列 -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold text-slate-500 mr-1">等級：</span>
+          <button onclick="setFlashcardFilter('level', 'ALL')" class="fc-level-btn active px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-white transition" data-val="ALL">全部</button>
+          <button onclick="setFlashcardFilter('level', 'B1')" class="fc-level-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-700 transition" data-val="B1">B1</button>
+          <button onclick="setFlashcardFilter('level', 'B2')" class="fc-level-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition" data-val="B2">B2</button>
+          <button onclick="setFlashcardFilter('level', 'C1')" class="fc-level-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700 transition" data-val="C1">C1</button>
+          <button onclick="setFlashcardFilter('level', 'C2')" class="fc-level-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-violet-50 hover:text-violet-700 transition" data-val="C2">C2</button>
+
+          <span class="text-slate-200 mx-1">|</span>
+
+          <span class="text-xs font-bold text-slate-500 mr-1">狀態：</span>
+          <select id="fc-status-select" onchange="setFlashcardFilter('status', this.value)" class="bg-slate-100 text-slate-700 text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none">
+            <option value="ALL">全部狀態</option>
+            <option value="new">未學習</option>
+            <option value="learning">學習中 / 需加強</option>
+            <option value="mastered">已熟練</option>
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between md:justify-end gap-4">
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-600">
+            <input type="checkbox" id="fc-autoplay" checked class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4">
+            <span>翻卡時自動發音</span>
+          </label>
+          <span class="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl">
+            進度：<span id="fc-counter" class="text-slate-800">0 / 0</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- 閃卡主舞台 -->
+      <div id="flashcard-stage" class="max-w-2xl mx-auto">
+        <div class="perspective-1000 w-full h-[360px] sm:h-[400px] cursor-pointer select-none" onclick="flipFlashcard()">
+          <div id="flashcard-inner" class="transform-style-3d relative w-full h-full">
+            
+            <!-- 閃卡正面 -->
+            <div class="backface-hidden absolute inset-0 bg-white rounded-3xl shadow-md border border-slate-200/80 p-6 sm:p-10 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span id="fc-front-level" class="px-3 py-1 rounded-full text-xs font-extrabold bg-sky-100 text-sky-700">B1</span>
+                  <span id="fc-front-pos" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">v.</span>
+                  <span id="fc-front-category" class="text-xs font-semibold text-slate-400">分類</span>
+                </div>
+                <span id="fc-front-status" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500">未學習</span>
+              </div>
+
+              <div class="text-center my-auto space-y-3">
+                <h3 id="fc-word" class="text-4xl sm:text-5xl font-extrabold text-slate-800 tracking-tight">Word</h3>
+                <div class="flex items-center justify-center gap-2">
+                  <span id="fc-phonetic" class="text-base sm:text-lg text-slate-500 font-mono">/wɜːrd/</span>
+                  <button onclick="event.stopPropagation(); speakCurrentFlashcard()" class="p-2 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-600 transition" title="播放發音 (快捷鍵 S)">
+                    <i data-lucide="volume-2" class="w-5 h-5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5">
+                <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                <span>點擊卡片或按空白鍵翻面查看釋義與例句</span>
+              </div>
+            </div>
+
+            <!-- 閃卡背面 -->
+            <div class="backface-hidden rotate-y-180 absolute inset-0 bg-gradient-to-br from-white to-emerald-50/40 rounded-3xl shadow-md border-2 border-emerald-200 p-6 sm:p-10 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span id="fc-back-word" class="text-lg font-extrabold text-slate-800">Word</span>
+                  <span id="fc-back-phonetic" class="text-sm text-slate-500 font-mono">/wɜːrd/</span>
+                </div>
+                <button onclick="event.stopPropagation(); speakCurrentFlashcard()" class="p-2 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-700 transition">
+                  <i data-lucide="volume-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+
+              <div class="my-auto space-y-5">
+                <div>
+                  <div class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-1">中文釋義</div>
+                  <p id="fc-meaning" class="text-2xl sm:text-3xl font-bold text-slate-800">單字解釋</p>
+                </div>
+
+                <div class="bg-white/90 p-4 rounded-2xl border border-slate-200/70 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-400 uppercase">情境例句</span>
+                    <button onclick="event.stopPropagation(); speakCurrentFlashcardExample()" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1">
+                      <i data-lucide="volume-1" class="w-3.5 h-3.5"></i> 朗讀例句
+                    </button>
+                  </div>
+                  <p id="fc-example" class="text-sm sm:text-base font-medium text-slate-800 leading-relaxed">Example sentence goes here.</p>
+                  <p id="fc-example-zh" class="text-xs sm:text-sm text-slate-500">例句中文翻譯。</p>
+                </div>
+              </div>
+
+              <div class="text-center text-xs text-slate-400">
+                請選擇下方熟練度以安排複習頻率
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- SRS 三段式熟練度按鈕與前後切換 -->
+        <div class="mt-6 space-y-4">
+          <div class="grid grid-cols-3 gap-3">
+            <button onclick="rateFlashcard('new')" class="flex flex-col items-center justify-center py-3 px-2 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 transition shadow-sm">
+              <span class="text-sm font-extrabold">不熟 / 重來</span>
+              <span class="text-[11px] opacity-75 mt-0.5">標記為未學習</span>
+            </button>
+            <button onclick="rateFlashcard('learning')" class="flex flex-col items-center justify-center py-3 px-2 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 transition shadow-sm">
+              <span class="text-sm font-extrabold">有點印象</span>
+              <span class="text-[11px] opacity-75 mt-0.5">加入學習中</span>
+            </button>
+            <button onclick="rateFlashcard('mastered')" class="flex flex-col items-center justify-center py-3 px-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 transition shadow-sm">
+              <span class="text-sm font-extrabold">已熟練</span>
+              <span class="text-[11px] opacity-75 mt-0.5">完成記憶</span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between pt-2">
+            <button onclick="prevFlashcard()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold transition">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i> 上一張 (←)
+            </button>
+            <span class="text-xs text-slate-400 hidden sm:inline">快捷鍵：空白鍵翻面 / 1·2·3 評分 / S 發音 / ← → 切換</span>
+            <button onclick="nextFlashcard()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold transition">
+              下一張 (→) <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 無符合篩選單字時的空狀態 -->
+      <div id="flashcard-empty" class="hidden bg-white rounded-3xl p-12 text-center border border-slate-200">
+        <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="inbox" class="w-7 h-7"></i>
+        </div>
+        <h3 class="text-lg font-bold text-slate-800">沒有符合條件的單字</h3>
+        <p class="text-sm text-slate-500 mt-1">請嘗試切換其他 CEFR 等級或學習狀態篩選器。</p>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁 3：單字總表與搜尋 ==================== -->
+    <section id="view-list" class="hidden space-y-5">
+      <!-- 搜尋與控制列 -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input type="text" id="list-search" oninput="renderVocabList()" placeholder="搜尋英文單字、中文解釋或分類..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="list-level-filter" onchange="renderVocabList()" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2 focus:outline-none">
+            <option value="ALL">所有等級 (B1–C2)</option>
+            <option value="B1">B1 中級</option>
+            <option value="B2">B2 中高級</option>
+            <option value="C1">C1 高級</option>
+            <option value="C2">C2 精通</option>
+          </select>
+
+          <select id="list-status-filter" onchange="renderVocabList()" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2 focus:outline-none">
+            <option value="ALL">所有熟練度</option>
+            <option value="new">未學習</option>
+            <option value="learning">學習中</option>
+            <option value="mastered">已熟練</option>
+          </select>
+
+          <button onclick="toggleHideMeanings()" id="btn-hide-meanings" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition">
+            <i data-lucide="eye-off" id="hide-meaning-icon" class="w-4 h-4"></i>
+            <span id="hide-meaning-text">隱藏中文 (自測)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 單字卡片列表 -->
+      <div id="vocab-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- 由 JS 動態渲染 -->
+      </div>
+    </section>
+
+    <!-- ==================== 分頁 4：互動式測驗 (Quiz) ==================== -->
+    <section id="view-quiz" class="hidden max-w-2xl mx-auto">
+      <!-- 測驗設定畫面 -->
+      <div id="quiz-setup" class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
+        <div class="text-center space-y-2">
+          <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+            <i data-lucide="brain-circuit" class="w-6 h-6"></i>
+          </div>
+          <h2 class="text-2xl font-extrabold text-slate-800">單字實戰測驗</h2>
+          <p class="text-sm text-slate-500">系統會自動記錄答錯的單字，並將其標記為「需加強」以便後續複習</p>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-2">1. 選擇測驗題型</label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button onclick="selectQuizType('en2zh')" class="quiz-type-btn active p-3.5 rounded-2xl border-2 border-emerald-500 bg-emerald-50/60 text-left transition" data-type="en2zh">
+                <div class="font-bold text-sm text-slate-800">看英文選中文</div>
+                <div class="text-xs text-slate-500 mt-0.5">測驗字義直覺反應</div>
+              </button>
+              <button onclick="selectQuizType('audio')" class="quiz-type-btn p-3.5 rounded-2xl border-2 border-slate-200 hover:border-slate-300 text-left transition" data-type="audio">
+                <div class="font-bold text-sm text-slate-800">聽發音辨單字</div>
+                <div class="text-xs text-slate-500 mt-0.5">訓練英聽與拼字辨識</div>
+              </button>
+              <button onclick="selectQuizType('cloze')" class="quiz-type-btn p-3.5 rounded-2xl border-2 border-slate-200 hover:border-slate-300 text-left transition" data-type="cloze">
+                <div class="font-bold text-sm text-slate-800">例句克漏字</div>
+                <div class="text-xs text-slate-500 mt-0.5">結合上下文語境理解</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">2. 單字等級範圍</label>
+              <select id="quiz-level" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800">
+                <option value="ALL">全部等級 (B1–C2)</option>
+                <option value="B1">僅限 B1</option>
+                <option value="B2">僅限 B2</option>
+                <option value="C1">僅限 C1</option>
+                <option value="C2">僅限 C2</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">3. 題目數量</label>
+              <select id="quiz-count" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800">
+                <option value="5">5 題 (快速暖身)</option>
+                <option value="10" selected>10 題 (標準練習)</option>
+                <option value="15">15 題 (深度挑戰)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="startQuiz()" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+          <i data-lucide="play" class="w-5 h-5"></i>
+          <span>開始測驗</span>
+        </button>
+      </div>
+
+      <!-- 測驗進行中畫面 -->
+      <div id="quiz-active" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700">
+            第 <span id="quiz-q-num">1</span> / <span id="quiz-q-total">10</span> 題
+          </span>
+          <span class="text-xs font-bold text-emerald-600">得分：<span id="quiz-score">0</span></span>
+        </div>
+
+        <!-- 題幹區 -->
+        <div id="quiz-prompt-box" class="py-4 text-center space-y-3">
+          <!-- 動態產生題目 -->
+        </div>
+
+        <!-- 選項區 -->
+        <div id="quiz-options" class="grid grid-cols-1 gap-3">
+          <!-- 動態產生 4 個選項 -->
+        </div>
+      </div>
+
+      <!-- 測驗結果與錯題回顧 -->
+      <div id="quiz-result" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
+        <div class="text-center space-y-2">
+          <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 text-2xl font-extrabold mb-1" id="quiz-final-pct">
+            80%
+          </div>
+          <h3 class="text-2xl font-extrabold text-slate-800">測驗完成！</h3>
+          <p class="text-sm text-slate-500">你答對了 <span id="quiz-final-correct" class="font-bold text-emerald-600">8</span> / <span id="quiz-final-total">10</span> 題</p>
+        </div>
+
+        <div id="quiz-mistakes-box" class="hidden space-y-3 pt-4 border-t border-slate-100">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-rose-600 flex items-center gap-1.5">
+            <i data-lucide="alert-circle" class="w-4 h-4"></i>
+            錯題回顧 (已自動標記為學習中/需加強)
+          </h4>
+          <div id="quiz-mistakes-list" class="space-y-2"></div>
+        </div>
+
+        <div class="flex gap-3 pt-2">
+          <button onclick="resetQuizUI()" class="flex-1 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition">
+            返回設定
+          </button>
+          <button onclick="startQuiz()" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">
+            再測一次
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== Readle 風格：點擊單字彈出字卡浮層 (Popover / Bottom Sheet) ==================== -->
+  <div id="word-popover-backdrop" onclick="closeWordPopover()" class="fixed inset-0 bg-slate-900/30 backdrop-blur-[1px] z-40 hidden transition-opacity"></div>
+  <div id="word-popover" class="fixed bottom-0 sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 w-full sm:w-[440px] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 z-50 hidden p-6 transition-all">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="pop-level" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-100 text-sky-700">B1</span>
+          <span id="pop-pos" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">v.</span>
+          <span id="pop-category" class="text-xs font-semibold text-slate-400">職場溝通</span>
+        </div>
+        <div class="flex items-baseline gap-2.5 mt-1.5">
+          <h3 id="pop-word" class="text-2xl sm:text-3xl font-extrabold text-slate-800">Word</h3>
+          <span id="pop-phonetic" class="text-sm text-slate-500 font-mono">/wɜːrd/</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button onclick="speakPopoverWord()" class="p-2.5 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-700 transition" title="播放單字發音">
+          <i data-lucide="volume-2" class="w-5 h-5"></i>
+        </button>
+        <button onclick="closeWordPopover()" class="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="mt-4 pt-4 border-t border-slate-100 space-y-4">
+      <div>
+        <div class="text-[11px] font-bold text-slate-400 uppercase">中文解釋</div>
+        <p id="pop-meaning" class="text-lg font-bold text-slate-800 mt-0.5">單字解釋</p>
+      </div>
+
+      <div class="bg-slate-50 p-3.5 rounded-2xl space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-400 uppercase">實用例句</span>
+          <button onclick="speakPopoverExample()" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1">
+            <i data-lucide="volume-1" class="w-3.5 h-3.5"></i> 朗讀例句
+          </button>
+        </div>
+        <p id="pop-example" class="text-sm font-medium text-slate-800 leading-relaxed">Example sentence.</p>
+        <p id="pop-example-zh" class="text-xs text-slate-500">中文翻譯。</p>
+      </div>
+
+      <!-- 快捷學習狀態操作 -->
+      <div class="flex items-center gap-2 pt-1">
+        <button onclick="setPopoverWordStatus('learning')" id="pop-btn-learning" class="flex-1 py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold transition flex items-center justify-center gap-1.5">
+          <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
+          <span>加入生字本</span>
+        </button>
+        <button onclick="setPopoverWordStatus('mastered')" id="pop-btn-mastered" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+          <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+          <span>標記已熟練</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Excel 單字庫管理 Modal ==================== -->
+  <div id="excel-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-800">Excel 單字庫管理</h3>
+            <p class="text-xs text-slate-500">支援 .xlsx / .xls / .csv 格式匯入與備份</p>
+          </div>
+        </div>
+        <button onclick="closeExcelModal()" class="p-2 rounded-full hover:bg-slate-100 text-slate-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- 步驟 1：下載標準範本 -->
+      <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700">1. 下載標準 B1–C2 Excel 單字表範本</span>
+          <span class="text-[11px] text-slate-400">含標準欄位格式</span>
+        </div>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          欄位包含：<code class="bg-white px-1 py-0.5 rounded border text-slate-700">Word</code>、<code class="bg-white px-1 py-0.5 rounded border text-slate-700">Level</code> (B1/B2/C1/C2)、<code class="bg-white px-1 py-0.5 rounded border text-slate-700">POS</code>、<code class="bg-white px-1 py-0.5 rounded border text-slate-700">Phonetic</code>、<code class="bg-white px-1 py-0.5 rounded border text-slate-700">Meaning</code>、<code class="bg-white px-1 py-0.5 rounded border text-slate-700">Example</code>、<code class="bg-white px-1 py-0.5 rounded border text-slate-700">Example_ZH</code>、<code class="bg-white px-1 py-0.5 rounded border text-slate-700">Category</code>。
+        </p>
+        <button onclick="downloadExcelTemplate()" class="w-full py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 shadow-xs">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>下載標準 B1–C2 Excel 範本 (.xlsx)</span>
+        </button>
+      </div>
+
+      <!-- 步驟 2：上傳匯入 Excel -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700">2. 上傳並匯入單字表</span>
+          <select id="import-mode" class="text-xs bg-slate-100 rounded-lg px-2 py-1 font-semibold text-slate-700">
+            <option value="merge">合併至現有單字庫 (不重複)</option>
+            <option value="replace">覆蓋現有單字庫</option>
+          </select>
+        </div>
+
+        <label class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-emerald-300 hover:border-emerald-500 rounded-2xl bg-emerald-50/30 hover:bg-emerald-50/60 cursor-pointer transition">
+          <div class="flex flex-col items-center justify-center pt-4 pb-5 text-center px-4">
+            <i data-lucide="upload-cloud" class="w-8 h-8 text-emerald-600 mb-1.5"></i>
+            <p class="text-sm font-bold text-slate-700">點擊選擇 Excel 檔案，或將檔案拖曳至此</p>
+            <p class="text-xs text-slate-400 mt-0.5">支援 .xlsx, .xls, .csv</p>
+          </div>
+          <input id="excel-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelUpload(event)" />
+        </label>
+      </div>
+
+      <!-- 步驟 3：學習進度備份與重置 -->
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <button onclick="exportProgressBackup()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold transition">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          <span>匯出含學習進度的 Excel 備份</span>
+        </button>
+
+        <button onclick="confirmResetData()" id="btn-reset-data" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          <span>重置為預設單字庫</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 應用程式核心邏輯 -->
+  <script>
+    /**
+     * ============================================================================
+     * 1. 內建 B1 - C2 進階實用與學術單字庫及情境短文資料
+     * ============================================================================
+     */
+    const DEFAULT_VOCABULARY = [
+      // B1 中級實用單字 (7字)
+      { id: 1, word: "adapt", pos: "v.", level: "B1", phonetic: "/əˈdæpt/", meaning: "適應；調整", example: "Expats often take several months to adapt to local customs and work culture.", example_zh: "外派人員通常需要幾個月的時間來適應當地的習俗與工作文化。", category: "跨文化交流", status: "mastered" },
+      { id: 2, word: "negotiate", pos: "v.", level: "B1", phonetic: "/nəˈɡoʊ.ʃi.eɪt/", meaning: "協商；談判", example: "She successfully negotiated a flexible remote-work schedule with her manager.", example_zh: "她成功與主管協商出彈性的遠距工作時間表。", category: "職場協作", status: "learning" },
+      { id: 3, word: "initiative", pos: "n.", level: "B1", phonetic: "/ɪˈnɪʃ.ə.t̬ɪv/", meaning: "主動性；倡議計畫", example: "Taking the initiative to solve client complaints earned him a quick promotion.", example_zh: "主動解決客戶投訴讓他獲得了迅速升遷。", category: "職場協作", status: "new" },
+      { id: 4, word: "perspective", pos: "n.", level: "B1", phonetic: "/pɚˈspek.tɪv/", meaning: "觀點；視角", example: "Traveling alone gives you a fresh perspective on how people live around the world.", example_zh: "獨自旅行讓你對世界各地人們的生活方式產生全新的視角。", category: "跨文化交流", status: "mastered" },
+      { id: 5, word: "encounter", pos: "v.", level: "B1", phonetic: "/ɪnˈkaʊn.t̬ɚ/", meaning: "遭遇；遇到（困難或人）", example: "International teams frequently encounter misunderstandings caused by language barriers.", example_zh: "跨國團隊經常遇到因語言障礙而造成的誤解。", category: "跨文化交流", status: "new" },
+      { id: 6, word: "evaluate", pos: "v.", level: "B1", phonetic: "/ɪˈvæl.ju.eɪt/", meaning: "評估；評價", example: "Managers evaluate employee performance based on both output and teamwork.", example_zh: "主管根據產出與團隊合作來評估員工表現。", category: "職場協作", status: "learning" },
+      { id: 7, word: "embrace", pos: "v.", level: "B1", phonetic: "/ɪmˈbreɪs/", meaning: "欣然接受；擁抱", example: "To thrive in a global city, one must embrace unfamiliar traditions with curiosity.", example_zh: "要在國際化都市中茁壯成長，人必須帶著好奇心欣然接受不熟悉的傳統。", category: "跨文化交流", status: "new" },
+
+      // B2 中高級進階單字 (7字)
+      { id: 8, word: "streamline", pos: "v.", level: "B2", phonetic: "/ˈstriːm.laɪn/", meaning: "簡化；使（流程）更流暢", example: "Cloud-based tools help streamline communication across distributed teams.", example_zh: "雲端工具有助於簡化分散式團隊之間的溝通流程。", category: "職場協作", status: "learning" },
+      { id: 9, word: "autonomous", pos: "adj.", level: "B2", phonetic: "/ɑːˈtɑː.nə.məs/", meaning: "自主的；獨立運作的", example: "Modern companies empower autonomous teams to make rapid product decisions.", example_zh: "現代企業授權自主團隊迅速做出產品決策。", category: "職場協作", status: "new" },
+      { id: 10, word: "comprehensive", pos: "adj.", level: "B2", phonetic: "/ˌkɑːm.prəˈhen.sɪv/", meaning: "全面的；詳盡的", example: "The consultant drafted a comprehensive roadmap for digital transformation.", example_zh: "顧問起草了一份詳盡的數位轉型路線圖。", category: "商業策略", status: "mastered" },
+      { id: 11, word: "feasible", pos: "adj.", level: "B2", phonetic: "/ˈfiː.zə.bəl/", meaning: "可行的；切實的", example: "We need to determine whether launching the product in Q3 is financially feasible.", example_zh: "我們需要確定在第三季推出該產品在財務上是否可行。", category: "商業策略", status: "new" },
+      { id: 12, word: "consensus", pos: "n.", level: "B2", phonetic: "/kənˈsen.səs/", meaning: "共識；一致意見", example: "After hours of debate, the board finally reached a consensus on the budget.", example_zh: "經過數小時的辯論，董事會終於就預算達成了共識。", category: "職場協作", status: "learning" },
+      { id: 13, word: "incentive", pos: "n.", level: "B2", phonetic: "/ɪnˈsen.t̬ɪv/", meaning: "誘因；激勵措施", example: "Performance bonuses serve as a strong incentive for engineers to innovate.", example_zh: "績效獎金是激勵工程師創新的強大誘因。", category: "商業策略", status: "new" },
+      { id: 14, word: "inevitable", pos: "adj.", level: "B2", phonetic: "/ˌɪnˈev.ə.t̬ə.bəl/", meaning: "不可避免的；必然的", example: "When shifting to hybrid work, initial technical hiccups are almost inevitable.", example_zh: "在轉向混合辦公模式時，初期的技術小問題幾乎是不可避免的。", category: "職場協作", status: "new" },
+
+      // C1 高級學術與專業單字 (7字)
+      { id: 15, word: "mitigate", pos: "v.", level: "C1", phonetic: "/ˈmɪt̬.ə.ɡeɪt/", meaning: "減輕；緩和（風險或損害）", example: "Diversifying suppliers helps mitigate the impact of geopolitical disruptions.", example_zh: "使供應商多元化有助於減輕地緣政治中斷帶來的衝擊。", category: "全球供應鏈與AI", status: "new" },
+      { id: 16, word: "vulnerability", pos: "n.", level: "C1", phonetic: "/ˌvʌl.nɚ.əˈbɪl.ə.t̬i/", meaning: "脆弱性；漏洞", example: "The pandemic exposed the severe vulnerability of single-source supply chains.", example_zh: "疫情暴露了單一來源供應鏈的嚴重脆弱性。", category: "全球供應鏈與AI", status: "learning" },
+      { id: 17, word: "scrutiny", pos: "n.", level: "C1", phonetic: "/ˈskruː.t̬ən.i/", meaning: "嚴格審查；仔細檢視", example: "Generative AI models are facing intense public scrutiny over data privacy.", example_zh: "生成式 AI 模型在資料隱私方面正面臨嚴格的公眾審查。", category: "全球供應鏈與AI", status: "new" },
+      { id: 18, word: "unprecedented", pos: "adj.", level: "C1", phonetic: "/ʌnˈpres.ə.den.t̬ɪd/", meaning: "史無前例的；空前的", example: "Automation is reshaping global labor markets at an unprecedented pace.", example_zh: "自動化正以前所未有的速度重塑全球勞動市場。", category: "全球供應鏈與AI", status: "mastered" },
+      { id: 19, word: "proliferate", pos: "v.", level: "C1", phonetic: "/prəˈlɪf.ə.reɪt/", meaning: "激增；迅速擴散", example: "As algorithmic tools proliferate, ethical governance becomes indispensable.", example_zh: "隨著演算法工具迅速擴散，倫理治理變得不可或缺。", category: "全球供應鏈與AI", status: "new" },
+      { id: 20, word: "ambiguous", pos: "adj.", level: "C1", phonetic: "/æmˈbɪɡ.ju.əs/", meaning: "模稜兩可的；含糊不清的", example: "Ambiguous regulatory guidelines often slow down cross-border AI deployment.", example_zh: "模稜兩可的監管準則經常拖慢跨境 AI 的部署進度。", category: "全球供應鏈與AI", status: "learning" },
+      { id: 21, word: "resilience", pos: "n.", level: "C1", phonetic: "/rɪˈzɪl.jəns/", meaning: "韌性；復原力", example: "Building operational resilience is now a top priority for multinational firms.", example_zh: "建立營運韌性現已成為跨國企業的首要任務。", category: "全球供應鏈與AI", status: "new" },
+
+      // C2 精通高階思辨單字 (7字)
+      { id: 22, word: "ubiquitous", pos: "adj.", level: "C2", phonetic: "/juːˈbɪk.wə.t̬əs/", meaning: "無所不在的；普遍存在的", example: "Cognitive biases are ubiquitous in financial markets, swaying even seasoned investors.", example_zh: "認知偏誤在金融市場中無所不在，甚至左右著經驗豐富的投資人。", category: "行為經濟學", status: "new" },
+      { id: 23, word: "ephemeral", pos: "adj.", level: "C2", phonetic: "/ɪˈfem.ɚ.əl/", meaning: "短暫的；轉瞬即逝的", example: "The euphoria triggered by impulsive purchases is notoriously ephemeral.", example_zh: "衝動購物所引發的愉悅感是出了名的轉瞬即逝。", category: "行為經濟學", status: "new" },
+      { id: 24, word: "paradox", pos: "n.", level: "C2", phonetic: "/ˈper.ə.dɑːks/", meaning: "悖論；似非而是的論點", example: "The paradox of choice suggests that excessive options often breed decision paralysis.", example_zh: "選擇悖論指出，過多的選項往往會滋生決策癱瘓。", category: "行為經濟學", status: "learning" },
+      { id: 25, word: "ostensibly", pos: "adv.", level: "C2", phonetic: "/ɑːˈsten.sə.bli/", meaning: "表面上；看似", example: "Many subscription models are ostensibly designed for convenience but exploit inertia.", example_zh: "許多訂閱制商業模式表面上是為了便利而設計，實則利用了消費者的惰性。", category: "行為經濟學", status: "new" },
+      { id: 26, word: "propensity", pos: "n.", level: "C2", phonetic: "/prəˈpen.sə.t̬i/", meaning: "傾向；習性", example: "Humans exhibit a strong propensity to overvalue immediate rewards over future gains.", example_zh: "人類表現出強烈傾向，高估眼前的回報而低估未來的收益。", category: "行為經濟學", status: "new" },
+      { id: 27, word: "nuance", pos: "n.", level: "C2", phonetic: "/ˈnuː.ɑːns/", meaning: "細微差別；微妙之處", example: "Classical economic models frequently overlook the psychological nuance of human behavior.", example_zh: "古典經濟學模型經常忽略人類行為中的心理細微差別。", category: "行為經濟學", status: "new" },
+      { id: 28, word: "juxtapose", pos: "v.", level: "C2", phonetic: "/ˌdʒʌk.stəˈpoʊz/", meaning: "並列對比；將……並置", example: "Behavioral economists juxtapose rational theory against empirical human irrationality.", example_zh: "行為經濟學家將理性理論與實證上的人類非理性並列對比。", category: "行為經濟學", status: "new" }
+    ];
+
+    const DEFAULT_STORIES = [
+      {
+        id: "story-b1",
+        title: "Navigating Cultural Shifts in a Global Career",
+        level: "B1",
+        category: "跨文化交流",
+        paragraphs: [
+          "Moving abroad for work is an exciting milestone, yet professionals inevitably encounter unexpected cultural hurdles. To adapt smoothly, newcomers must embrace unfamiliar communication styles with genuine curiosity rather than judgment.",
+          "When international colleagues negotiate project deadlines, taking the initiative to clarify expectations early prevents costly friction. Over time, working across borders broadens your perspective and teaches you how to evaluate problems from multiple angles."
+        ],
+        translation: "出國工作是一個令人興奮的里程碑，但專業人士難免會遇到意想不到的文化障礙。為了順利適應，新進人員必須帶著真誠的好奇心去欣然接受不熟悉的溝通風格，而非急於評斷。\n\n當跨國同事協商專案截止日期時，主動及早釐清期望可以避免代價高昂的摩擦。隨著時間推移，跨境工作會拓寬你的視角，並教會你如何從多個角度評估問題。"
+      },
+      {
+        id: "story-b2",
+        title: "Reinventing Collaboration in Hybrid Workplaces",
+        level: "B2",
+        category: "職場創新與協作",
+        paragraphs: [
+          "As organizations transition toward permanent hybrid models, leaders are rethinking how to streamline daily workflows. Rather than micromanaging hours, progressive firms empower autonomous teams to take ownership of complex deliverables.",
+          "While initial coordination friction is inevitable, offering clear recognition acts as a powerful incentive for deep engagement. Before rolling out new policies, executives draft a comprehensive plan, test whether remote rituals are feasible, and build genuine consensus across departments."
+        ],
+        translation: "隨著組織轉向常態化的混合辦公模式，領導者正在重新思考如何簡化日常工作流程。進步的企業不再對工時進行微觀管理，而是授權自主團隊對複雜的交付成果負責。\n\n雖然初期的協調摩擦在所難免，但提供明確的肯定能成為激勵深度參與的強大誘因。在推出新政策之前，高階主管會起草一份全面的計畫，測試遠距協作儀式是否可行，並在各部門之間建立真正的共識。"
+      },
+      {
+        id: "story-c1",
+        title: "AI Governance and Supply Chain Resilience",
+        level: "C1",
+        category: "全球供應鏈與 AI 倫理",
+        paragraphs: [
+          "Recent geopolitical shocks have exposed the hidden vulnerability of tightly coupled global networks. To build lasting resilience, enterprises are redesigning logistics and adopting predictive analytics to mitigate sudden disruptions before they escalate.",
+          "Simultaneously, as generative AI tools proliferate across corporate operations, algorithms face unprecedented regulatory scrutiny. Lawmakers warn that ambiguous compliance standards could create systemic risks, urging tech leaders to embed transparency into every automated system."
+        ],
+        translation: "近期的地緣政治衝擊暴露了緊密耦合之全球網絡背後的隱性脆弱性。為了建立持久的韌性，企業正在重新設計物流並採用預測分析，以便在突發中斷擴大之前加以減輕。\n\n同時，隨著生成式 AI 工具在企業營運中迅速擴散，演算法正面臨史無前例的監管審查。立法者警告，模稜兩可的合規標準可能會產生系統性風險，並敦促科技領袖將透明度嵌入每一個自動化系統中。"
+      },
+      {
+        id: "story-c2",
+        title: "The Architecture of Irrational Choices",
+        level: "C2",
+        category: "行為經濟學思辨",
+        paragraphs: [
+          "Traditional finance assumes humans weigh every trade-off logically, yet behavioral researchers juxtapose neat equations against messy reality. In truth, cognitive shortcuts are ubiquitous, shaping everything from retirement savings to everyday impulse purchases.",
+          "Consider the modern paradox of choice: digital platforms ostensibly empower users with endless options, yet subtle interface nudges exploit our propensity for instant gratification. Recognizing each psychological nuance reveals why the thrill of a bargain is so often ephemeral."
+        ],
+        translation: "傳統金融學假設人類會合乎邏輯地權衡每一次取捨，然而行為研究人員將整潔的方程式與混亂的現實並列對比。事實上，認知捷徑無所不在，塑造著從退休儲蓄到日常衝動購物的方方面面。\n\n試想現代的「選擇悖論」：數位平台表面上賦予使用者無窮無盡的選項，然而微妙的介面助推（nudges）卻利用了我們追求即時滿足的傾向。辨識出每一個心理上的細微差別，便能揭示為何撿到便宜的快感往往如此短暫。"
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * 2. 全域狀態管理 (LocalStorage 持久化)
+     * ============================================================================
+     */
+    const STORAGE_KEYS = {
+      VOCAB: 'lexiread_b1_c2_vocab_v1',
+      STATS: 'lexiread_b1_c2_stats_v1'
+    };
+
+    let vocabulary = [];
+    let stories = [...DEFAULT_STORIES];
+    let currentStoryIndex = 0;
+    let activePopoverWord = null;
+
+    // 語音設定狀態
+    let speechAccent = 'en-US'; // 'en-US' or 'en-GB'
+    let speechRate = 1.0;       // 1.0 or 0.75
+    let isReadingStory = false;
+
+    // 閃卡狀態
+    let fcFilterLevel = 'ALL';
+    let fcFilterStatus = 'ALL';
+    let fcFilteredList = [];
+    let fcCurrentIndex = 0;
+    let fcIsFlipped = false;
+
+    // 單字總表狀態
+    let hideMeanings = false;
+
+    // 測驗狀態
+    let quizType = 'en2zh';
+    let quizQuestions = [];
+    let quizCurrentIdx = 0;
+    let quizScore = 0;
+    let quizMistakes = [];
+
+    // 今日學習統計
+    let dailyStats = {
+      date: new Date().toDateString(),
+      count: 0
+    };
+
+    /**
+     * 初始化應用程式
+     */
+    window.onload = function () {
+      loadFromStorage();
+      updateDashboardStats();
+      initStorySelector();
+      renderCurrentStory();
+      refreshFlashcards();
+      renderVocabList();
+      lucide.createIcons();
+    };
+
+    function loadFromStorage() {
+      try {
+        const savedVocab = localStorage.getItem(STORAGE_KEYS.VOCAB);
+        if (savedVocab) {
+          vocabulary = JSON.parse(savedVocab);
+        } else {
+          vocabulary = [...DEFAULT_VOCABULARY];
+          saveVocabToStorage();
+        }
+
+        const savedStats = localStorage.getItem(STORAGE_KEYS.STATS);
+        if (savedStats) {
+          const parsed = JSON.parse(savedStats);
+          if (parsed.date === new Date().toDateString()) {
+            dailyStats = parsed;
+          } else {
+            dailyStats = { date: new Date().toDateString(), count: 0 };
+            saveStatsToStorage();
+          }
+        }
+      } catch (e) {
+        console.error("讀取 localStorage 失敗:", e);
+        vocabulary = [...DEFAULT_VOCABULARY];
+      }
+    }
+
+    function saveVocabToStorage() {
+      localStorage.setItem(STORAGE_KEYS.VOCAB, JSON.stringify(vocabulary));
+      updateDashboardStats();
+    }
+
+    function saveStatsToStorage() {
+      localStorage.setItem(STORAGE_KEYS.STATS, JSON.stringify(dailyStats));
+      updateDashboardStats();
+    }
+
+    function incrementDailyGoal() {
+      dailyStats.count += 1;
+      saveStatsToStorage();
+    }
+
+    function updateDashboardStats() {
+      const total = vocabulary.length;
+      const mastered = vocabulary.filter(v => v.status === 'mastered').length;
+      const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('stat-mastered-count').textContent = mastered;
+      document.getElementById('stat-mastered-pct').textContent = `${pct}%`;
+
+      document.getElementById('stat-today').textContent = dailyStats.count;
+      const barPct = Math.min(100, Math.round((dailyStats.count / 10) * 100));
+      document.getElementById('stat-today-bar').style.width = `${barPct}%`;
+    }
+
+    /**
+     * ============================================================================
+     * 3. 語音朗讀引擎 (Web Speech API)
+     * ============================================================================
+     */
+    function speakText(text, onEndCallback = null) {
+      if (!('speechSynthesis' in window)) {
+        showToast("您的瀏覽器不支援語音朗讀功能", "error");
+        return;
+      }
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = speechAccent;
+      utterance.rate = speechRate;
+
+      // 嘗試挑選較自然的英語語音
+      const voices = window.speechSynthesis.getVoices();
+      const preferredVoice = voices.find(v => v.lang === speechAccent && (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Samantha') || v.name.includes('Daniel')));
+      if (preferredVoice) {
+        utterance.voice = preferredVoice;
+      }
+
+      if (onEndCallback) {
+        utterance.onend = onEndCallback;
+        utterance.onerror = onEndCallback;
+      }
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function toggleAccent() {
+      speechAccent = speechAccent === 'en-US' ? 'en-GB' : 'en-US';
+      const label = speechAccent === 'en-US' ? 'US 美式' : 'UK 英式';
+      document.getElementById('accent-label').textContent = label;
+      const mob = document.getElementById('mobile-accent-label');
+      if (mob) mob.textContent = speechAccent === 'en-US' ? 'US' : 'UK';
+      showToast(`已切換為 ${label}發音`);
+    }
+
+    function toggleSpeed() {
+      speechRate = speechRate === 1.0 ? 0.75 : 1.0;
+      const label = `${speechRate.toFixed(speechRate === 1.0 ? 1 : 2)}x`;
+      document.getElementById('speed-btn').textContent = label;
+      const mob = document.getElementById('mobile-speed-label');
+      if (mob) mob.textContent = label;
+      showToast(`語速已調整為 ${label}`);
+    }
+
+    /**
+     * ============================================================================
+     * 4. 分頁切換控制
+     * ============================================================================
+     */
+    function switchTab(tabName) {
+      stopStoryReading();
+      const tabs = ['story', 'flashcards', 'list', 'quiz'];
+      tabs.forEach(t => {
+        const viewEl = document.getElementById(`view-${t}`);
+        const tabEl = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          viewEl.classList.remove('hidden');
+          tabEl.classList.add('border-emerald-500', 'text-emerald-700', 'font-bold');
+          tabEl.classList.remove('border-transparent', 'text-slate-500', 'font-semibold');
+        } else {
+          viewEl.classList.add('hidden');
+          tabEl.classList.remove('border-emerald-500', 'text-emerald-700', 'font-bold');
+          tabEl.classList.add('border-transparent', 'text-slate-500', 'font-semibold');
+        }
+      });
+
+      if (tabName === 'flashcards') refreshFlashcards();
+      if (tabName === 'list') renderVocabList();
+    }
+
+    /**
+     * ============================================================================
+     * 5. Readle 風格情境短文閱讀模組
+     * ============================================================================
+     */
+    function initStorySelector() {
+      const selector = document.getElementById('story-selector');
+      selector.innerHTML = stories.map((s, idx) =>
+        `<option value="${idx}">[${s.level}] ${s.title}</option>`
+      ).join('');
+    }
+
+    function selectStory(idx) {
+      stopStoryReading();
+      currentStoryIndex = parseInt(idx, 10);
+      renderCurrentStory();
+    }
+
+    function renderCurrentStory() {
+      const story = stories[currentStoryIndex];
+      if (!story) return;
+
+      document.getElementById('story-title').textContent = story.title;
+      const levelBadge = document.getElementById('story-level-badge');
+      levelBadge.textContent = story.level;
+      levelBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-extrabold ${getLevelBadgeStyle(story.level)}`;
+      document.getElementById('story-category-badge').textContent = story.category;
+      document.getElementById('story-translation').innerText = story.translation;
+
+      // 建立單字與常見詞形變化快速查詢表 (支援複數、過去式、進行式、副詞等比對)
+      const vocabMap = new Map();
+      vocabulary.forEach(v => {
+        const base = v.word.toLowerCase();
+        vocabMap.set(base, v);
+        vocabMap.set(base + 's', v);
+        vocabMap.set(base + 'es', v);
+        vocabMap.set(base + 'ed', v);
+        vocabMap.set(base + 'd', v);
+        vocabMap.set(base + 'ing', v);
+        vocabMap.set(base + 'ly', v);
+        if (base.endsWith('e')) {
+          vocabMap.set(base.slice(0, -1) + 'ing', v);
+          vocabMap.set(base.slice(0, -1) + 'ed', v);
+        }
+        if (base.endsWith('y') && base.length > 2) {
+          vocabMap.set(base.slice(0, -1) + 'ies', v);
+          vocabMap.set(base.slice(0, -1) + 'ied', v);
+        }
+      });
+
+      const foundVocabSet = new Map();
+      const contentEl = document.getElementById('story-content');
+      let sentenceGlobalIndex = 0;
+
+      contentEl.innerHTML = story.paragraphs.map(para => {
+        // 將段落切分為句子以便整段朗讀時高亮
+        const sentences = para.match(/[^.!?]+[.!?]+(\s|$)/g) || [para];
+        const renderedSentences = sentences.map(sentence => {
+          const sIdx = sentenceGlobalIndex++;
+          // 將句子中的單字進行比對並包裹高亮 span
+          const highlighted = sentence.replace(/\b([a-zA-Z]+)\b/g, (match) => {
+            const lower = match.toLowerCase();
+            if (vocabMap.has(lower)) {
+              const vObj = vocabMap.get(lower);
+              foundVocabSet.set(vObj.word.toLowerCase(), vObj);
+              return `<span onclick="openWordPopover(${vObj.id})" class="vocab-highlight vocab-${vObj.level}" title="點擊查看「${vObj.word}」釋義與發音">${match}</span>`;
+            }
+            return match;
+          });
+          return `<span class="sentence-span" data-sentence-idx="${sIdx}">${highlighted}</span>`;
+        }).join('');
+
+        return `<p>${renderedSentences}</p>`;
+      }).join('');
+
+      // 渲染本篇出現的重點單字膠囊
+      const chipsEl = document.getElementById('story-vocab-chips');
+      if (foundVocabSet.size === 0) {
+        chipsEl.innerHTML = `<span class="text-xs text-slate-400">本篇文章目前無對應單字庫詞彙</span>`;
+      } else {
+        chipsEl.innerHTML = Array.from(foundVocabSet.values()).map(v => `
+          <button onclick="openWordPopover(${v.id})" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-bold text-slate-700 shadow-2xs transition">
+            <span class="w-2 h-2 rounded-full ${getLevelDotColor(v.level)}"></span>
+            <span>${v.word}</span>
+            <span class="text-slate-400 font-normal">${v.meaning.split('；')[0]}</span>
+          </button>
+        `).join('');
+      }
+    }
+
+    /**
+     * 根據使用者的 Excel 單字庫動態生成一篇情境短文
+     */
+    function generateCustomStoryFromVocab() {
+      if (vocabulary.length < 3) {
+        showToast("單字庫至少需要 3 個單字才能生成短文", "error");
+        return;
+      }
+
+      // 隨機挑選最多 6 個單字（優先挑選尚未熟練的單字）
+      const unmastered = vocabulary.filter(v => v.status !== 'mastered');
+      const pool = unmastered.length >= 4 ? unmastered : vocabulary;
+      const shuffled = [...pool].sort(() => 0.5 - Math.random()).slice(0, 6);
+
+      const wordsList = shuffled.map(w => w.word);
+      const p1 = `In today's fast-paced world, mastering key concepts such as ${wordsList[0]} and ${wordsList[1]} has become essential for personal growth. Many professionals emphasize how important it is to understand ${wordsList[2]} when facing daily challenges.`;
+      const p2 = shuffled.length > 3
+        ? `Furthermore, combining ${wordsList[3]} with ${wordsList[4] || wordsList[0]} allows teams to achieve better results${wordsList[5] ? ` and maintain ${wordsList[5]} standards across every project` : ''}. Keep practicing these words in real-life contexts!`
+        : `Practicing these target words in meaningful contexts will help you remember them naturally.`;
+
+      const zhSummary = "本篇為系統根據您單字庫中的重點詞彙（" +
+        shuffled.map(w => `${w.word}：${w.meaning}`).join('、') +
+        "）即時串接的情境練習短文，點擊文中高亮單字即可聽發音與複習例句！";
+
+      const customStory = {
+        id: `custom-${Date.now()}`,
+        title: `Personal Vocab Context (${shuffled[0].level} Focus)`,
+        level: shuffled[0].level,
+        category: "專屬單字庫生成",
+        paragraphs: [p1, p2],
+        translation: zhSummary
+      };
+
+      // 若已存在自訂短文則更新，否則新增
+      const existingCustomIdx = stories.findIndex(s => s.id.startsWith('custom-'));
+      if (existingCustomIdx !== -1) {
+        stories[existingCustomIdx] = customStory;
+        currentStoryIndex = existingCustomIdx;
+      } else {
+        stories.unshift(customStory);
+        currentStoryIndex = 0;
+      }
+
+      initStorySelector();
+      document.getElementById('story-selector').value = currentStoryIndex;
+      renderCurrentStory();
+      showToast("已根據您的單字庫生成專屬情境短文！");
+    }
+
+    function toggleStoryTranslation() {
+      const box = document.getElementById('story-translation-box');
+      const btnText = document.querySelector('#btn-toggle-zh span');
+      const isHidden = box.classList.contains('hidden');
+      if (isHidden) {
+        box.classList.remove('hidden');
+        btnText.textContent = '隱藏中文對照';
+      } else {
+        box.classList.add('hidden');
+        btnText.textContent = '顯示中文對照';
+      }
+    }
+
+    /**
+     * 整篇朗讀並逐句高亮 (模擬 Readle 聽讀同步)
+     */
+    function toggleReadAloudStory() {
+      if (isReadingStory) {
+        stopStoryReading();
+        return;
+      }
+
+      const sentenceEls = Array.from(document.querySelectorAll('#story-content .sentence-span'));
+      if (sentenceEls.length === 0) return;
+
+      isReadingStory = true;
+      updateReadStoryBtnUI(true);
+
+      let idx = 0;
+      function readNextSentence() {
+        if (!isReadingStory || idx >= sentenceEls.length) {
+          stopStoryReading();
+          return;
+        }
+        sentenceEls.forEach(el => el.classList.remove('sentence-active'));
+        const currentEl = sentenceEls[idx];
+        currentEl.classList.add('sentence-active');
+        currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        const text = currentEl.textContent.trim();
+        idx++;
+        speakText(text, () => {
+          if (isReadingStory) {
+            setTimeout(readNextSentence, 250);
+          }
+        });
+      }
+
+      readNextSentence();
+    }
+
+    function stopStoryReading() {
+      isReadingStory = false;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      document.querySelectorAll('#story-content .sentence-span').forEach(el => el.classList.remove('sentence-active'));
+      updateReadStoryBtnUI(false);
+    }
+
+    function updateReadStoryBtnUI(playing) {
+      const icon = document.getElementById('read-story-icon');
+      const text = document.getElementById('read-story-text');
+      if (playing) {
+        icon.setAttribute('data-lucide', 'square');
+        text.textContent = '停止朗讀';
+      } else {
+        icon.setAttribute('data-lucide', 'play');
+        text.textContent = '整篇朗讀';
+      }
+      lucide.createIcons();
+    }
+
+    /**
+     * ============================================================================
+     * 6. 點擊單字彈出字卡浮層 (Popover)
+     * ============================================================================
+     */
+    function openWordPopover(wordId) {
+      const wordObj = vocabulary.find(v => v.id === wordId);
+      if (!wordObj) return;
+
+      activePopoverWord = wordObj;
+      incrementDailyGoal();
+
+      document.getElementById('pop-level').textContent = wordObj.level;
+      document.getElementById('pop-level').className = `px-2.5 py-0.5 rounded-full text-xs font-extrabold ${getLevelBadgeStyle(wordObj.level)}`;
+      const posEl = document.getElementById('pop-pos');
+      if (wordObj.pos) {
+        posEl.textContent = wordObj.pos;
+        posEl.classList.remove('hidden');
+      } else {
+        posEl.classList.add('hidden');
+      }
+      document.getElementById('pop-category').textContent = wordObj.category || '一般單字';
+      document.getElementById('pop-word').textContent = wordObj.word;
+      document.getElementById('pop-phonetic').textContent = wordObj.phonetic || '';
+      document.getElementById('pop-meaning').textContent = wordObj.meaning;
+      document.getElementById('pop-example').textContent = wordObj.example || 'No example provided.';
+      document.getElementById('pop-example-zh').textContent = wordObj.example_zh || '';
+
+      document.getElementById('word-popover-backdrop').classList.remove('hidden');
+      document.getElementById('word-popover').classList.remove('hidden');
+
+      // 自動朗讀單字發音
+      speakText(wordObj.word);
+    }
+
+    function closeWordPopover() {
+      document.getElementById('word-popover-backdrop').classList.add('hidden');
+      document.getElementById('word-popover').classList.add('hidden');
+      activePopoverWord = null;
+    }
+
+    function speakPopoverWord() {
+      if (activePopoverWord) speakText(activePopoverWord.word);
+    }
+
+    function speakPopoverExample() {
+      if (activePopoverWord && activePopoverWord.example) speakText(activePopoverWord.example);
+    }
+
+    function setPopoverWordStatus(newStatus) {
+      if (!activePopoverWord) return;
+      activePopoverWord.status = newStatus;
+      saveVocabToStorage();
+      const label = newStatus === 'mastered' ? '已標記為「已熟練」' : '已加入「學習中 / 生字本」';
+      showToast(`${activePopoverWord.word} ${label}`);
+      closeWordPopover();
+    }
+
+    /**
+     * ============================================================================
+     * 7. 單字閃卡模式 (SRS Flashcards)
+     * ============================================================================
+     */
+    function setFlashcardFilter(type, value) {
+      if (type === 'level') {
+        fcFilterLevel = value;
+        document.querySelectorAll('.fc-level-btn').forEach(btn => {
+          if (btn.dataset.val === value) {
+            btn.className = 'fc-level-btn active px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-white transition';
+          } else {
+            btn.className = 'fc-level-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+          }
+        });
+      } else if (type === 'status') {
+        fcFilterStatus = value;
+      }
+      refreshFlashcards();
+    }
+
+    function refreshFlashcards() {
+      fcFilteredList = vocabulary.filter(v => {
+        const matchLevel = fcFilterLevel === 'ALL' || v.level === fcFilterLevel;
+        const matchStatus = fcFilterStatus === 'ALL' || v.status === fcFilterStatus;
+        return matchLevel && matchStatus;
+      });
+
+      fcCurrentIndex = 0;
+      fcIsFlipped = false;
+      document.getElementById('flashcard-inner').classList.remove('rotate-y-180');
+
+      const stage = document.getElementById('flashcard-stage');
+      const empty = document.getElementById('flashcard-empty');
+
+      if (fcFilteredList.length === 0) {
+        stage.classList.add('hidden');
+        empty.classList.remove('hidden');
+        document.getElementById('fc-counter').textContent = '0 / 0';
+      } else {
+        stage.classList.remove('hidden');
+        empty.classList.add('hidden');
+        renderFlashcardContent();
+      }
+    }
+
+    function renderFlashcardContent() {
+      const card = fcFilteredList[fcCurrentIndex];
+      if (!card) return;
+
+      document.getElementById('fc-counter').textContent = `${fcCurrentIndex + 1} / ${fcFilteredList.length}`;
+      
+      // 正面
+      const frontLevel = document.getElementById('fc-front-level');
+      frontLevel.textContent = card.level;
+      frontLevel.className = `px-3 py-1 rounded-full text-xs font-extrabold ${getLevelBadgeStyle(card.level)}`;
+      const frontPos = document.getElementById('fc-front-pos');
+      if (card.pos) {
+        frontPos.textContent = card.pos;
+        frontPos.classList.remove('hidden');
+      } else {
+        frontPos.classList.add('hidden');
+      }
+      document.getElementById('fc-front-category').textContent = card.category || '一般';
+      
+      const statusBadge = document.getElementById('fc-front-status');
+      const statusMap = {
+        new: { text: '未學習', cls: 'bg-slate-100 text-slate-500' },
+        learning: { text: '學習中', cls: 'bg-amber-100 text-amber-700' },
+        mastered: { text: '已熟練', cls: 'bg-emerald-100 text-emerald-700' }
+      };
+      const st = statusMap[card.status] || statusMap.new;
+      statusBadge.textContent = st.text;
+      statusBadge.className = `text-xs font-bold px-2.5 py-1 rounded-lg ${st.cls}`;
+
+      document.getElementById('fc-word').textContent = card.word;
+      document.getElementById('fc-phonetic').textContent = card.phonetic || '';
+
+      // 背面
+      document.getElementById('fc-back-word').textContent = card.word;
+      document.getElementById('fc-back-phonetic').textContent = card.phonetic || '';
+      document.getElementById('fc-meaning').textContent = card.meaning;
+      document.getElementById('fc-example').textContent = card.example || '';
+      document.getElementById('fc-example-zh').textContent = card.example_zh || '';
+    }
+
+    function flipFlashcard() {
+      if (fcFilteredList.length === 0) return;
+      fcIsFlipped = !fcIsFlipped;
+      const inner = document.getElementById('flashcard-inner');
+      if (fcIsFlipped) {
+        inner.classList.add('rotate-y-180');
+        if (document.getElementById('fc-autoplay').checked) {
+          speakCurrentFlashcard();
+        }
+      } else {
+        inner.classList.remove('rotate-y-180');
+      }
+    }
+
+    function speakCurrentFlashcard() {
+      const card = fcFilteredList[fcCurrentIndex];
+      if (card) speakText(card.word);
+    }
+
+    function speakCurrentFlashcardExample() {
+      const card = fcFilteredList[fcCurrentIndex];
+      if (card && card.example) speakText(card.example);
+    }
+
+    function prevFlashcard() {
+      if (fcFilteredList.length === 0) return;
+      fcIsFlipped = false;
+      document.getElementById('flashcard-inner').classList.remove('rotate-y-180');
+      fcCurrentIndex = (fcCurrentIndex - 1 + fcFilteredList.length) % fcFilteredList.length;
+      renderFlashcardContent();
+    }
+
+    function nextFlashcard() {
+      if (fcFilteredList.length === 0) return;
+      fcIsFlipped = false;
+      document.getElementById('flashcard-inner').classList.remove('rotate-y-180');
+      fcCurrentIndex = (fcCurrentIndex + 1) % fcFilteredList.length;
+      renderFlashcardContent();
+    }
+
+    function rateFlashcard(newStatus) {
+      const card = fcFilteredList[fcCurrentIndex];
+      if (!card) return;
+      card.status = newStatus;
+      saveVocabToStorage();
+      incrementDailyGoal();
+      renderFlashcardContent();
+      setTimeout(() => {
+        nextFlashcard();
+      }, 220);
+    }
+
+    // 鍵盤快捷鍵支援 (僅在閃卡分頁開啟時作用)
+    document.addEventListener('keydown', (e) => {
+      const fcView = document.getElementById('view-flashcards');
+      if (fcView.classList.contains('hidden')) return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        flipFlashcard();
+      } else if (e.code === 'ArrowRight') {
+        nextFlashcard();
+      } else if (e.code === 'ArrowLeft') {
+        prevFlashcard();
+      } else if (e.key.toLowerCase() === 's') {
+        speakCurrentFlashcard();
+      } else if (e.key === '1') {
+        rateFlashcard('new');
+      } else if (e.key === '2') {
+        rateFlashcard('learning');
+      } else if (e.key === '3') {
+        rateFlashcard('mastered');
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 8. 單字總表與搜尋
+     * ============================================================================
+     */
+    function toggleHideMeanings() {
+      hideMeanings = !hideMeanings;
+      const textEl = document.getElementById('hide-meaning-text');
+      const iconEl = document.getElementById('hide-meaning-icon');
+      if (hideMeanings) {
+        textEl.textContent = '顯示中文釋義';
+        iconEl.setAttribute('data-lucide', 'eye');
+      } else {
+        textEl.textContent = '隱藏中文 (自測)';
+        iconEl.setAttribute('data-lucide', 'eye-off');
+      }
+      lucide.createIcons();
+      renderVocabList();
+    }
+
+    function renderVocabList() {
+      const keyword = document.getElementById('list-search').value.trim().toLowerCase();
+      const levelFilter = document.getElementById('list-level-filter').value;
+      const statusFilter = document.getElementById('list-status-filter') ? document.getElementById('list-status-filter').value : 'ALL';
+
+      const filtered = vocabulary.filter(v => {
+        const matchLevel = levelFilter === 'ALL' || v.level === levelFilter;
+        const matchStatus = statusFilter === 'ALL' || v.status === statusFilter;
+        const matchKey = !keyword ||
+          v.word.toLowerCase().includes(keyword) ||
+          v.meaning.toLowerCase().includes(keyword) ||
+          (v.category && v.category.toLowerCase().includes(keyword));
+        return matchLevel && matchStatus && matchKey;
+      });
+
+      const container = document.getElementById('vocab-list-container');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-10 text-center text-slate-500 border border-slate-200">找不到符合條件的單字</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(v => {
+        const statusLabel = v.status === 'mastered' ? '已熟練' : (v.status === 'learning' ? '學習中' : '未學習');
+        const statusColor = v.status === 'mastered' ? 'text-emerald-600 bg-emerald-50' : (v.status === 'learning' ? 'text-amber-600 bg-amber-50' : 'text-slate-400 bg-slate-100');
+
+        return `
+          <div class="bg-white rounded-2xl p-5 shadow-2xs border border-slate-200/80 hover:border-emerald-300 transition flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold ${getLevelBadgeStyle(v.level)}">${v.level}</span>
+                  <h4 class="text-xl font-extrabold text-slate-800">${v.word}</h4>
+                  ${v.pos ? `<span class="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">${v.pos}</span>` : ''}
+                  <span class="text-xs text-slate-400 font-mono">${v.phonetic || ''}</span>
+                  <button onclick="speakText('${v.word.replace(/'/g, "\\'")}')" class="p-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-600 transition" title="單字發音">
+                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${statusColor} shrink-0">${statusLabel}</span>
+              </div>
+
+              <div class="mt-2">
+                <p class="text-base font-bold text-slate-700 transition ${hideMeanings ? 'blur-sm select-none hover:blur-none cursor-pointer' : ''}" title="${hideMeanings ? '滑鼠移上或點擊可偷看' : ''}">
+                  ${v.meaning}
+                </p>
+              </div>
+            </div>
+
+            ${v.example ? `
+              <div class="bg-slate-50 p-3 rounded-xl text-xs space-y-1">
+                <div class="flex items-start justify-between gap-2">
+                  <p class="text-slate-700 font-medium leading-relaxed">${v.example}</p>
+                  <button onclick="speakText('${v.example.replace(/'/g, "\\'")}')" class="text-emerald-600 hover:text-emerald-700 shrink-0 mt-0.5" title="朗讀例句">
+                    <i data-lucide="volume-1" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <p class="text-slate-400 ${hideMeanings ? 'blur-xs hover:blur-none' : ''}">${v.example_zh || ''}</p>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    /**
+     * 下載標準 B1–C2 Excel 單字範本 (.xlsx)
+     */
+    function downloadExcelTemplate() {
+      const sampleRows = [
+        {
+          Word: "negotiate",
+          Level: "B1",
+          POS: "v.",
+          Phonetic: "/nəˈɡoʊ.ʃi.eɪt/",
+          Meaning: "協商；談判",
+          Example: "She successfully negotiated a flexible remote-work schedule.",
+          Example_ZH: "她成功協商出彈性的遠距工作時間表。",
+          Category: "職場協作"
+        },
+        {
+          Word: "streamline",
+          Level: "B2",
+          POS: "v.",
+          Phonetic: "/ˈstriːm.laɪn/",
+          Meaning: "簡化；使（流程）更流暢",
+          Example: "Cloud-based tools help streamline communication across distributed teams.",
+          Example_ZH: "雲端工具有助於簡化分散式團隊之間的溝通流程。",
+          Category: "職場協作"
+        },
+        {
+          Word: "mitigate",
+          Level: "C1",
+          POS: "v.",
+          Phonetic: "/ˈmɪt̬.ə.ɡeɪt/",
+          Meaning: "減輕；緩和（風險或損害）",
+          Example: "Diversifying suppliers helps mitigate the impact of geopolitical disruptions.",
+          Example_ZH: "使供應商多元化有助於減輕地緣政治中斷帶來的衝擊。",
+          Category: "全球供應鏈與AI"
+        },
+        {
+          Word: "ubiquitous",
+          Level: "C2",
+          POS: "adj.",
+          Phonetic: "/juːˈbɪk.wə.t̬əs/",
+          Meaning: "無所不在的；普遍存在的",
+          Example: "Cognitive biases are ubiquitous in financial markets.",
+          Example_ZH: "認知偏誤在金融市場中無所不在。",
+          Category: "行為經濟學"
+        }
+      ];
+
+      const worksheet = XLSX.utils.json_to_sheet(sampleRows);
+      worksheet['!cols'] = [
+        { wch: 16 }, { wch: 8 }, { wch: 8 }, { wch: 18 }, { wch: 24 }, { wch: 48 }, { wch: 36 }, { wch: 16 }
+      ];
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "B1_C2_Template");
+      XLSX.writeFile(workbook, "LexiRead_B1_C2_Template.xlsx");
+      showToast("標準 B1–C2 Excel 範本已開始下載！");
+    }
+
+    /**
+     * 匯出目前單字庫與學習進度備份 (.xlsx)
+     */
+    function exportProgressBackup() {
+      const exportRows = vocabulary.map(v => ({
+        Word: v.word,
+        Level: v.level,
+        POS: v.pos || '',
+        Phonetic: v.phonetic || '',
+        Meaning: v.meaning,
+        Example: v.example || '',
+        Example_ZH: v.example_zh || '',
+        Category: v.category || '',
+        Status: v.status || 'new'
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(exportRows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "My_Vocabulary");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(workbook, `LexiRead_B1_C2_Backup_${dateStr}.xlsx`);
+      showToast("學習進度 Excel 備份已匯出！");
+    }
+
+    /**
+     * 處理使用者上傳的 Excel / CSV 檔案並自動對應欄位
+     */
+    function handleExcelUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+          if (!rawRows || rawRows.length === 0) {
+            showToast("Excel 檔案內沒有讀取到任何資料", "error");
+            return;
+          }
+
+          // 彈性欄位名稱對應 (支援中英文標題)
+          const parsedItems = rawRows.map((row, index) => {
+            const getField = (keys) => {
+              for (const k of keys) {
+                const foundKey = Object.keys(row).find(rk => rk.trim().toLowerCase() === k.toLowerCase());
+                if (foundKey && row[foundKey] !== "") return String(row[foundKey]).trim();
+              }
+              return "";
+            };
+
+            const word = getField(['Word', '單字', '英文', '英文單字', 'Vocabulary']);
+            const meaning = getField(['Meaning', '中文', '中文解釋', '釋義', '解釋', 'Translation']);
+            if (!word || !meaning) return null;
+
+            let level = getField(['Level', '等級', 'CEFR', '難度']).toUpperCase();
+            if (!['B1', 'B2', 'C1', 'C2'].includes(level)) level = 'B2';
+
+            const pos = getField(['POS', '詞性', 'PartOfSpeech']);
+            const phonetic = getField(['Phonetic', '音標', '發音', 'KK音標', 'IPA']);
+            const example = getField(['Example', '例句', '英文例句', 'Sentence']);
+            const example_zh = getField(['Example_ZH', 'ExampleZh', '例句中文', '例句翻譯', '例句中文翻譯']);
+            const category = getField(['Category', '分類', '主題', 'Tag']) || 'Excel 匯入';
+            const statusRaw = getField(['Status', '狀態']).toLowerCase();
+            const status = ['new', 'learning', 'mastered'].includes(statusRaw) ? statusRaw : 'new';
+
+            return {
+              id: Date.now() + index,
+              word,
+              level,
+              pos,
+              phonetic,
+              meaning,
+              example,
+              example_zh,
+              category,
+              status
+            };
+          }).filter(Boolean);
+
+          if (parsedItems.length === 0) {
+            showToast("無法識別有效單字，請確認包含 Word 與 Meaning 欄位", "error");
+            return;
+          }
+
+          const mode = document.getElementById('import-mode').value;
+          if (mode === 'replace') {
+            vocabulary = parsedItems;
+          } else {
+            // 合併模式：以小寫單字判斷是否重複，更新或新增
+            const existingMap = new Map(vocabulary.map(v => [v.word.toLowerCase(), v]));
+            parsedItems.forEach(item => {
+              const key = item.word.toLowerCase();
+              if (existingMap.has(key)) {
+                const old = existingMap.get(key);
+                existingMap.set(key, { ...item, id: old.id, status: old.status });
+              } else {
+                existingMap.set(key, item);
+              }
+            });
+            vocabulary = Array.from(existingMap.values());
+          }
+
+          saveVocabToStorage();
+          renderCurrentStory();
+          refreshFlashcards();
+          renderVocabList();
+          closeExcelModal();
+          showToast(`成功匯入 ${parsedItems.length} 個單字！`);
+        } catch (err) {
+          console.error(err);
+          showToast("解析 Excel 檔案時發生錯誤，請確認檔案格式", "error");
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // 雙擊確認重置資料（避免使用瀏覽器原生 confirm）
+    let resetConfirmPending = false;
+    function confirmResetData() {
+      const btn = document.getElementById('btn-reset-data');
+      if (!resetConfirmPending) {
+        resetConfirmPending = true;
+        btn.innerHTML = `<i data-lucide="alert-triangle" class="w-4 h-4"></i><span>再點一次確認重置！</span>`;
+        btn.classList.replace('bg-rose-50', 'bg-rose-600');
+        btn.classList.replace('text-rose-600', 'text-white');
+        lucide.createIcons();
+        setTimeout(() => {
+          resetConfirmPending = false;
+          btn.innerHTML = `<i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>重置為預設單字庫</span>`;
+          btn.classList.replace('bg-rose-600', 'bg-rose-50');
+          btn.classList.replace('text-white', 'text-rose-600');
+          lucide.createIcons();
+        }, 3500);
+      } else {
+        vocabulary = [...DEFAULT_VOCABULARY];
+        saveVocabToStorage();
+        renderCurrentStory();
+        refreshFlashcards();
+        renderVocabList();
+        closeExcelModal();
+        showToast("已恢復為系統預設 B1–C2 單字庫");
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 11. 輔助工具函式
+     * ============================================================================
+     */
+    function getLevelBadgeStyle(level) {
+      if (level === 'B1') return 'bg-sky-100 text-sky-700';
+      if (level === 'B2') return 'bg-emerald-100 text-emerald-700';
+      if (level === 'C1') return 'bg-amber-100 text-amber-800';
+      if (level === 'C2') return 'bg-violet-100 text-violet-700';
+      return 'bg-slate-100 text-slate-700';
+    }
+
+    function getLevelDotColor(level) {
+      if (level === 'B1') return 'bg-sky-500';
+      if (level === 'B2') return 'bg-emerald-500';
+      if (level === 'C1') return 'bg-amber-500';
+      if (level === 'C2') return 'bg-violet-500';
+      return 'bg-slate-400';
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-rose-600' : 'bg-slate-800';
+      toast.className = `${bgClass} text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-2xl shadow-lg flex items-center gap-2 transition-all duration-300 translate-y-0 opacity-100`;
+      toast.innerHTML = `
+        <span class="w-2 h-2 rounded-full ${type === 'error' ? 'bg-rose-200' : 'bg-emerald-400'}"></span>
+        <span>${message}</span>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+  </script>
+</body>
+</html>
